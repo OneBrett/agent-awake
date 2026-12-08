@@ -1,5 +1,7 @@
 # Agent Awake
 
+<img src="assets/AppIcon.png" alt="Agent Awake icon" width="128">
+
 Keeps a MacBook awake with the lid closed, so that remote agents (for example Claude Code through Herdr mobile) stay reachable. A menu bar app turns the rule on and off.
 
 The Mac stays awake only when all of these are true:
