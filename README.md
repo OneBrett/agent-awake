@@ -18,6 +18,7 @@ At other times the Mac sleeps normally. With an external display and the lid clo
 | `local.agent-awake.plist` | root LaunchDaemon | Runs the script |
 | `AgentAwakeMenu.swift` | user | Menu bar app. Writes the toggle flag |
 | `install-daemon.sh` | root | Installs the script and the daemon |
+| `make-icon.swift` | user, at build | Draws the app icon |
 | `build-app.sh` | user | Builds the app into `~/Applications` and starts it at login |
 | `uninstall-daemon.sh` | root | Removes the daemon and restores normal sleep |
 
