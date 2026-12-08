@@ -6,7 +6,7 @@ The Mac stays awake only when all of these are true:
 
 - The menu toggle is on.
 - The Mac is on AC power.
-- The time is 06:00 to 22:59.
+- The time is inside the schedule (default 06:00 to 23:00).
 
 At other times the Mac sleeps normally. With an external display and the lid closed, the helper does not force sleep.
 
@@ -17,11 +17,15 @@ At other times the Mac sleeps normally. With an external display and the lid clo
 | `agent-awake.sh` | root, every 60 s and on toggle | Sets `pmset disablesleep` |
 | `local.agent-awake.plist` | root LaunchDaemon | Runs the script |
 | `AgentAwakeMenu.swift` | user | Menu bar app. Writes the toggle flag |
-| `install-daemon.sh` | root | Installs the script, the daemon, and the 06:00 wake |
+| `install-daemon.sh` | root | Installs the script and the daemon |
 | `build-app.sh` | user | Builds the app into `~/Applications` and starts it at login |
 | `uninstall-daemon.sh` | root | Removes the daemon and restores normal sleep |
 
-The toggle flag is `~/Library/Application Support/AgentAwake/enabled`. The app never needs root.
+The toggle flag is `~/Library/Application Support/AgentAwake/enabled`. The schedule is `~/Library/Application Support/AgentAwake/hours`, with the start and stop hours (for example `6 23`). The app never needs root.
+
+## Schedule
+
+Use **Start at**, **Stop at**, or **All day** in the menu. A start hour after the stop hour gives an overnight schedule, for example 22:00 to 06:00. The helper also moves the daily wake to the start hour. If the file is not valid, the helper uses 06:00 to 23:00.
 
 ## Install
 
@@ -41,6 +45,7 @@ An agent (for example over SSH) can do what the menu does. These commands need n
 flag="$HOME/Library/Application Support/AgentAwake/enabled"
 touch "$flag"                     # on
 rm -f "$flag"                     # off
+echo "9 18" > "$HOME/Library/Application Support/AgentAwake/hours"   # 09:00 to 18:00
 pmset -g | grep SleepDisabled     # 1 = awake now
 ```
 

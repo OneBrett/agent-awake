@@ -14,6 +14,7 @@ case "$*" in
   "-g") echo " SleepDisabled		$(cat "$STATE")" ;;
   "-a disablesleep "*) echo "$3" > "$STATE"; echo "disablesleep $3" >> "$CALLS" ;;
   "sleepnow") echo "sleepnow" >> "$CALLS" ;;
+  "repeat "*) echo "repeat $4" >> "$CALLS" ;;
 esac
 STUB
 cat > "$work/bin/ioreg" <<'STUB'
@@ -31,8 +32,10 @@ fails=0
 check() {
   [ "$2" = on ] && touch "$work/flag/enabled" || rm -f "$work/flag/enabled"
   echo "$5" > "$work/state"; : > "$work/calls"
+  [ -f "$work/wake" ] || echo 6 > "$work/wake"
   PATH="$work/bin:$PATH" POWER="$3" HOUR="$4" LID="$6" CAUSES="$7" \
-    STATE="$work/state" CALLS="$work/calls" sh "$work/agent-awake.sh"
+    STATE="$work/state" CALLS="$work/calls" AGENT_AWAKE_WAKE_STATE="$work/wake" \
+    sh "$work/agent-awake.sh"
   got=$(tr '\n' ';' < "$work/calls")
   if [ "$got" = "$8" ]; then echo "ok   $1"; else echo "FAIL $1: want '$8' got '$got'"; fails=$((fails + 1)); fi
 }
@@ -48,5 +51,23 @@ check "battery turns awake off"           on  "Battery Power" 14 1 No  No  "disa
 check "flag off turns awake off"          off "AC Power"      14 1 No  No  "disablesleep 0;"
 check "off with lid closed forces sleep"  off "AC Power"      14 1 Yes Yes "disablesleep 0;sleepnow;"
 check "external display blocks sleep"     off "AC Power"      14 1 Yes No  "disablesleep 0;"
+
+# hours <file content>: the next check uses this schedule. Missing file means 06-23.
+hours() { printf '%s\n' "$1" > "$work/flag/hours"; }
+
+hours "6 23"
+check "06-23 file at 05h is outside"     on  "AC Power"      05 0 No  No  ""
+hours "22 6"
+rm -f "$work/wake"
+check "overnight 22-06 at 02h, wake moves" on "AC Power"      02 0 No  No  "repeat 22:00:00;disablesleep 1;"
+check "overnight 22-06 at 12h is outside" on  "AC Power"      12 1 No  No  "disablesleep 0;"
+hours "0 24"
+check "all day at 03h"                    on  "AC Power"      03 0 No  No  "repeat 00:00:00;disablesleep 1;"
+hours "9 17; touch /tmp/x"
+check "bad content falls back to 06-23"   on  "AC Power"      07 0 No  No  "repeat 06:00:00;disablesleep 1;"
+hours "30 99"
+check "out of range falls back to 06-23"  on  "AC Power"      05 1 No  No  "disablesleep 0;"
+ln -sf /etc/hosts "$work/flag/hours.link"; rm -f "$work/flag/hours"; mv "$work/flag/hours.link" "$work/flag/hours"
+check "symlinked file is ignored"         on  "AC Power"      07 0 No  No  "disablesleep 1;"
 
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

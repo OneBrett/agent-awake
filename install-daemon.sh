@@ -19,8 +19,8 @@ chown root:wheel /Library/LaunchDaemons/local.agent-awake.plist && chmod 644 /Li
 plutil -lint /Library/LaunchDaemons/local.agent-awake.plist
 
 launchctl bootout system/local.agent-awake 2>/dev/null || true
+rm -f /var/db/agent-awake.wake
 launchctl bootstrap system /Library/LaunchDaemons/local.agent-awake.plist
 
-pmset repeat wakeorpoweron MTWRFSU 06:00:00
 pmset -a autorestart 1
 echo installed
