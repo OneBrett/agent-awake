@@ -33,6 +33,27 @@ touch "$HOME/Library/Application Support/AgentAwake/enabled"
 
 WARNING: macOS blocks root scripts that run from `~/Documents`, `~/Desktop`, or `~/Downloads`. Clone the repo to another folder, or copy the scripts to one, before you run them with `sudo`.
 
+## Agent use
+
+An agent (for example over SSH) can do what the menu does. These commands need no root.
+
+```sh
+flag="$HOME/Library/Application Support/AgentAwake/enabled"
+touch "$flag"                     # on
+rm -f "$flag"                     # off
+pmset -g | grep SleepDisabled     # 1 = awake now
+```
+
+The helper applies a change within a few seconds. Outside the hours or on battery, `on` has no effect until the conditions are true.
+
+## Test
+
+```sh
+./test/agent-awake-test.sh
+```
+
+The test runs `agent-awake.sh` with stub `pmset`, `ioreg`, and `date`. It does not change a real power setting.
+
 ## Uninstall
 
 ```sh

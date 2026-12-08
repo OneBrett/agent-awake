@@ -5,10 +5,12 @@ src=$(cd "$(dirname "$0")" && pwd)
 app="$HOME/Applications/Agent Awake.app"
 agent="$HOME/Library/LaunchAgents/local.agent-awake-menu.plist"
 
-rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-swiftc -O -swift-version 6 -o "$app/Contents/MacOS/AgentAwake" "$src/AgentAwakeMenu.swift"
-cat > "$app/Contents/Info.plist" <<PLIST
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+new="$tmp/Agent Awake.app"
+mkdir -p "$new/Contents/MacOS"
+swiftc -O -swift-version 6 -o "$new/Contents/MacOS/AgentAwake" "$src/AgentAwakeMenu.swift"
+cat > "$new/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -23,7 +25,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+codesign --force --sign - "$new"
+mkdir -p "$HOME/Applications"
+rm -rf "$app"
+mv "$new" "$app"
 
 cat > "$agent" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

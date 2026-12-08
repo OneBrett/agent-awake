@@ -8,7 +8,9 @@ home=$(dscl . -read "/Users/$user" NFSHomeDirectory | awk '{print $2}')
 flag_dir="$home/Library/Application Support/AgentAwake"
 src=$(cd "$(dirname "$0")" && pwd)
 
-install -d -o "$user" -g staff "$flag_dir"
+# Root must not chown inside the user's home: a planted symlink would hand a system dir to the user.
+[ -L "$flag_dir" ] && { echo "refusing: $flag_dir is a symlink" >&2; exit 1; }
+sudo -u "$user" mkdir -p "$flag_dir"
 install -d -o root -g wheel /usr/local/sbin
 sed "s|__FLAG_DIR__|$flag_dir|" "$src/agent-awake.sh" > /usr/local/sbin/agent-awake.sh
 chown root:wheel /usr/local/sbin/agent-awake.sh && chmod 755 /usr/local/sbin/agent-awake.sh
