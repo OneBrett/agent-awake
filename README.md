@@ -1,0 +1,47 @@
+# Agent Awake
+
+Keeps a MacBook awake with the lid closed, so that remote agents (for example Claude Code through Herdr mobile) stay reachable. A menu bar app turns the rule on and off.
+
+The Mac stays awake only when all of these are true:
+
+- The menu toggle is on.
+- The Mac is on AC power.
+- The time is 06:00 to 22:59.
+
+At other times the Mac sleeps normally. With an external display and the lid closed, the helper does not force sleep.
+
+## Parts
+
+| File | Runs as | Purpose |
+|---|---|---|
+| `agent-awake.sh` | root, every 60 s and on toggle | Sets `pmset disablesleep` |
+| `local.agent-awake.plist` | root LaunchDaemon | Runs the script |
+| `AgentAwakeMenu.swift` | user | Menu bar app. Writes the toggle flag |
+| `install-daemon.sh` | root | Installs the script, the daemon, and the 06:00 wake |
+| `build-app.sh` | user | Builds the app into `~/Applications` and starts it at login |
+| `uninstall-daemon.sh` | root | Removes the daemon and restores normal sleep |
+
+The toggle flag is `~/Library/Application Support/AgentAwake/enabled`. The app never needs root.
+
+## Install
+
+```sh
+./build-app.sh
+sudo ./install-daemon.sh "$(id -un)"
+touch "$HOME/Library/Application Support/AgentAwake/enabled"
+```
+
+WARNING: macOS blocks root scripts that run from `~/Documents`, `~/Desktop`, or `~/Downloads`. Clone the repo to another folder, or copy the scripts to one, before you run them with `sudo`.
+
+## Uninstall
+
+```sh
+sudo ./uninstall-daemon.sh
+launchctl bootout "gui/$(id -u)/local.agent-awake-menu"
+rm -rf "$HOME/Applications/Agent Awake.app" "$HOME/Library/LaunchAgents/local.agent-awake-menu.plist"
+```
+
+## Limits
+
+- With FileVault on, a person must type the password one time after a restart.
+- A closed Mac that cannot sleep gets hot in a bag. Remove the power cable, and the Mac sleeps within 60 seconds.

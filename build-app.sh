@@ -1,0 +1,43 @@
+#!/bin/sh
+# User part: builds the menu bar app into ~/Applications and starts it at login.
+set -eu
+src=$(cd "$(dirname "$0")" && pwd)
+app="$HOME/Applications/Agent Awake.app"
+agent="$HOME/Library/LaunchAgents/local.agent-awake-menu.plist"
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+swiftc -O -swift-version 6 -o "$app/Contents/MacOS/AgentAwake" "$src/AgentAwakeMenu.swift"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Agent Awake</string>
+  <key>CFBundleIdentifier</key><string>local.agent-awake-menu</string>
+  <key>CFBundleExecutable</key><string>AgentAwake</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
+PLIST
+codesign --force --sign - "$app"
+
+cat > "$agent" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.agent-awake-menu</string>
+  <key>ProgramArguments</key><array><string>$app/Contents/MacOS/AgentAwake</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+PLIST
+launchctl bootout "gui/$(id -u)/local.agent-awake-menu" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agent"
+echo "built: $app"
