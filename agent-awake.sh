@@ -31,9 +31,12 @@ else
   [ "$hour" -ge "$START" ] || [ "$hour" -lt "$END" ] && in_hours=1 || in_hours=0
 fi
 
-# Move the daily wake to the start hour when the schedule changes.
-if [ "$(cat "$WAKE_STATE" 2>/dev/null)" != "$START" ]; then
-  if pmset repeat wakeorpoweron MTWRFSU "$(printf '%02d' "$START"):00:00"; then
+# The daily wake follows the toggle, so an off toggle never wakes the Mac.
+[ -e "$FLAG" ] && wake_want=$START || wake_want=off
+if [ "$(cat "$WAKE_STATE" 2>/dev/null)" != "$wake_want" ]; then
+  if [ "$wake_want" = off ]; then
+    pmset repeat cancel && echo off > "$WAKE_STATE" && logger -t agent-awake "daily wake cleared"
+  elif pmset repeat wakeorpoweron MTWRFSU "$(printf '%02d' "$START"):00:00"; then
     echo "$START" > "$WAKE_STATE"
     logger -t agent-awake "daily wake set to $START:00"
   fi
