@@ -13,15 +13,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let stopMenu = NSMenu()
     private let allDay = NSMenuItem(title: "All day", action: #selector(setAllDay), keyEquivalent: "")
     private let toggle = NSMenuItem(title: "Keep awake with lid closed", action: #selector(toggleEnabled), keyEquivalent: "")
+    private let othersLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let wakeLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var timer: Timer?
+    private var shownSymbol = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.delegate = self
         statusLine.isEnabled = false
         menu.addItem(statusLine)
+        othersLine.isEnabled = false
+        menu.addItem(othersLine)
         scheduleLine.isEnabled = false
         menu.addItem(scheduleLine)
+        wakeLine.isEnabled = false
+        menu.addItem(wakeLine)
         menu.addItem(.separator())
         for hour in 0...23 {
             startMenu.addItem(hourItem(hour, action: #selector(setStart(_:))))
@@ -104,19 +111,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func setStop(_ sender: NSMenuItem) { saveHours(start: hours().start, end: sender.tag) }
     @objc private func setAllDay() { saveHours(start: 0, end: 24) }
 
-    private func sleepDisabled() -> Bool {
+    private func pmset(_ args: String...) -> [Substring] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-        process.arguments = ["-g"]
+        process.arguments = args
         let pipe = Pipe()
         process.standardOutput = pipe
-        guard (try? process.run()) != nil else { return false }
+        guard (try? process.run()) != nil else { return [] }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self).split(separator: "\n").contains { line in
+        return String(decoding: data, as: UTF8.self).split(separator: "\n")
+    }
+
+    private func sleepDisabled() -> Bool {
+        pmset("-g").contains { line in
             let parts = line.split(whereSeparator: \.isWhitespace)
             return parts.first == "SleepDisabled" && parts.last == "1"
         }
+    }
+
+    /// Other processes that hold a sleep assertion, so the menu can say why the Mac stays on.
+    private func otherBlockers() -> [String] {
+        let types: Set<Substring> = ["PreventSystemSleep", "PreventUserIdleSystemSleep", "DenySystemSleep"]
+        var counts: [String: Int] = [:]
+        for line in pmset("-g", "assertions") {
+            guard let open = line.firstIndex(of: "("), let close = line.firstIndex(of: ")"), open < close,
+                  line.trimmingCharacters(in: .whitespaces).hasPrefix("pid ") else { continue }
+            let words = line.split(whereSeparator: \.isWhitespace)
+            guard let type = words.first(where: { types.contains($0) }) else { continue }
+            var name = String(line[line.index(after: open)..<close])
+            if name == "powerd" { continue }
+            if type == "DenySystemSleep" || name == "configd", let q = line.split(separator: "\"").dropFirst().first {
+                name = q.contains("InternetSharing") ? "Internet Sharing" : String(q)
+            }
+            counts[name, default: 0] += 1
+        }
+        return counts.keys.sorted().map { counts[$0]! > 1 ? "\($0) ×\(counts[$0]!)" : $0 }
+    }
+
+    private func dailyWake() -> String? {
+        let lines = pmset("-g", "sched")
+        guard let i = lines.firstIndex(where: { $0.hasPrefix("Repeating power events") }), i + 1 < lines.count,
+              lines[i + 1].hasPrefix(" ") else { return nil }
+        return lines[i + 1].trimmingCharacters(in: .whitespaces)
     }
 
     private func refresh() {
@@ -127,15 +164,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !helperInstalled {
             symbol = "exclamationmark.triangle"
             text = "Helper not installed"
+        } else if !enabled {
+            symbol = "moon.zzz"
+            text = sleepDisabled() ? "Off: turning off…" : "Off: normal sleep"
         } else if sleepDisabled() {
             symbol = "cup.and.saucer.fill"
-            text = enabled ? "Awake: lid can close" : "Turning off…"
-        } else if enabled {
-            symbol = "cup.and.saucer"
-            text = "Standby: outside hours or on battery"
+            text = "On: awake, lid can close"
         } else {
-            symbol = "moon.zzz"
-            text = "Off: normal sleep"
+            symbol = "cup.and.saucer"
+            text = "On: standby, outside hours or on battery"
         }
         toggle.state = enabled ? .on : .off
         let (start, end) = hours()
@@ -146,10 +183,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         allDay.state = isAllDay ? .on : .off
         startMenu.items.forEach { $0.state = !isAllDay && $0.tag == start ? .on : .off }
         stopMenu.items.forEach { $0.state = !isAllDay && $0.tag == end ? .on : .off }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.toolTip = "Agent Awake: \(text)"
+        let others = otherBlockers()
+        othersLine.title = others.isEmpty
+            ? "No other app keeps the Mac awake"
+            : "Also kept awake by: \(others.joined(separator: ", "))"
+        wakeLine.title = dailyWake().map { "Scheduled wake: \($0)" } ?? "Scheduled wake: none"
+        // A new image while the menu opens resizes the status item and crashed AppKit layout.
+        if symbol != shownSymbol {
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
+            image?.isTemplate = true
+            item.button?.image = image
+            shownSymbol = symbol
+        }
+        let tip = "Agent Awake: \(text)" + (others.isEmpty ? "" : "\nAlso awake: \(others.joined(separator: ", "))")
+        if item.button?.toolTip != tip { item.button?.toolTip = tip }
         statusLine.title = text
     }
 }

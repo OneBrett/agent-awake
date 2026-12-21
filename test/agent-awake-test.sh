@@ -14,6 +14,7 @@ case "$*" in
   "-g") echo " SleepDisabled		$(cat "$STATE")" ;;
   "-a disablesleep "*) echo "$3" > "$STATE"; echo "disablesleep $3" >> "$CALLS" ;;
   "sleepnow") echo "sleepnow" >> "$CALLS" ;;
+  "repeat cancel") echo "repeat cancel" >> "$CALLS" ;;
   "repeat "*) echo "repeat $4" >> "$CALLS" ;;
 esac
 STUB
@@ -48,15 +49,16 @@ check "09h parses as decimal"          on  "AC Power"      09 0 No  No  "disable
 check "22h is inside the window"          on  "AC Power"      22 0 No  No  "disablesleep 1;"
 check "23h turns awake off"               on  "AC Power"      23 1 No  No  "disablesleep 0;"
 check "battery turns awake off"           on  "Battery Power" 14 1 No  No  "disablesleep 0;"
-check "flag off turns awake off"          off "AC Power"      14 1 No  No  "disablesleep 0;"
+check "flag off clears wake, awake off"   off "AC Power"      14 1 No  No  "repeat cancel;disablesleep 0;"
 check "off with lid closed forces sleep"  off "AC Power"      14 1 Yes Yes "disablesleep 0;sleepnow;"
 check "external display blocks sleep"     off "AC Power"      14 1 Yes No  "disablesleep 0;"
+check "off at night sets no wake"         off "AC Power"      02 0 No  No  ""
 
 # hours <file content>: the next check uses this schedule. Missing file means 06-23.
 hours() { printf '%s\n' "$1" > "$work/flag/hours"; }
 
 hours "6 23"
-check "06-23 file at 05h is outside"     on  "AC Power"      05 0 No  No  ""
+check "flag on again restores the wake"   on  "AC Power"      05 0 No  No  "repeat 06:00:00;"
 hours "22 6"
 rm -f "$work/wake"
 check "overnight 22-06 at 02h, wake moves" on "AC Power"      02 0 No  No  "repeat 22:00:00;disablesleep 1;"
